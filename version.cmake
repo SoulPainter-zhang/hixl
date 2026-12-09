@@ -8,7 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-set_cann_package(hixl VERSION "9.2.0")
+if(DEFINED ENV{HIXL_PACKAGE_VERSION} AND NOT "$ENV{HIXL_PACKAGE_VERSION}" STREQUAL "")
+    set(HIXL_PACKAGE_VERSION "$ENV{HIXL_PACKAGE_VERSION}")
+else()
+    set(HIXL_PACKAGE_VERSION "9.2.0")
+endif()
+set_cann_package(hixl VERSION "${HIXL_PACKAGE_VERSION}")
 
 set_cann_build_dependencies(runtime ">=9.1.0")
 set_cann_build_dependencies(metadef ">=9.1.0")
