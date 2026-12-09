@@ -243,6 +243,21 @@ Status ParseTransferConfig(const nlohmann::json &json, TransferConfig &cfg) {
   return SUCCESS;
 }
 
+Status ParseRoceConfig(const nlohmann::json &json, RoceConfig &cfg) {
+  if (!json.contains("roce_config")) {
+    return SUCCESS;
+  }
+  const auto &roce_config = json.at("roce_config");
+  HIXL_CHK_BOOL_RET_STATUS(roce_config.is_object(), PARAM_INVALID, "roce_config must be an object");
+  if (roce_config.contains("enable_host_device_hybrid")) {
+    const auto &enabled = roce_config.at("enable_host_device_hybrid");
+    HIXL_CHK_BOOL_RET_STATUS(enabled.is_boolean(), PARAM_INVALID,
+                             "roce_config.enable_host_device_hybrid must be a boolean");
+    cfg.enable_host_device_hybrid = enabled.get<bool>();
+  }
+  return SUCCESS;
+}
+
 Status ParseLocalCommResPath(const nlohmann::json &json, GlobalResourceConfig &cfg) {
   if (!json.contains("local_comm_res_path")) {
     return SUCCESS;
@@ -314,6 +329,7 @@ Status ParseGlobalResourceConfigJson(const nlohmann::json &json, GlobalResourceC
   HIXL_CHK_STATUS_RET(ParseConnectPoolConfig(json, cfg.connect_pool), "Failed to parse ConnectPoolConfig");
   HIXL_CHK_STATUS_RET(ParseCommResourceConfig(json, cfg.comm_resource_config), "Failed to parse CommResourceConfig");
   HIXL_CHK_STATUS_RET(ParseTransferConfig(json, cfg.transfer_config), "Failed to parse TransferConfig");
+  HIXL_CHK_STATUS_RET(ParseRoceConfig(json, cfg.roce_config), "Failed to parse RoceConfig");
   HIXL_CHK_STATUS_RET(ParseLocalCommResPath(json, cfg), "Failed to parse local_comm_res_path");
   HIXL_CHK_STATUS_RET(ParseTopoFilePath(json, cfg), "Failed to parse topo_file_path");
   return SUCCESS;

@@ -1987,6 +1987,32 @@ TEST_F(HixlClientUTest, EndpointMatcherDirectMatchRequiresSamePlacement) {
   EXPECT_TRUE(matched_pairs.empty());
 }
 
+TEST_F(HixlClientUTest, EndpointMatcherRoceHybridRequiresExplicitOptIn) {
+  auto makeEp = [](const std::string &placement) {
+    EndpointConfig ep{};
+    ep.protocol = kProtocolRoce;
+    ep.comm_id = "127.0.0.1";
+    ep.placement = placement;
+    ep.net_instance_id = "hybrid-test";
+    return ep;
+  };
+  for (const auto &placements : {std::make_pair(kPlacementHost, kPlacementDevice),
+                                std::make_pair(kPlacementDevice, kPlacementHost)}) {
+    std::vector<EndpointConfig> local = {makeEp(placements.first)};
+    std::vector<EndpointConfig> remote = {makeEp(placements.second)};
+    std::vector<HandlerCreateArgs::EndpointPair> matched_pairs;
+    HandlerCreateArgs::HandlerType handler_type;
+    EXPECT_EQ(EndpointMatcher::MatchEndpoints(local, remote, matched_pairs, handler_type), PARAM_INVALID);
+    EXPECT_TRUE(matched_pairs.empty());
+    EXPECT_EQ(EndpointMatcher::MatchEndpoints(local, remote, matched_pairs, handler_type, true), SUCCESS);
+    EXPECT_EQ(handler_type, HandlerCreateArgs::HandlerType::DIRECT);
+    ASSERT_EQ(matched_pairs.size(), 1U);
+    EXPECT_EQ(matched_pairs[0].type, CommType::COMM_TYPE_ROCE);
+    EXPECT_EQ(matched_pairs[0].local.placement, placements.first);
+    EXPECT_EQ(matched_pairs[0].remote.placement, placements.second);
+  }
+}
+
 TEST_F(HixlClientUTest, EndpointMatcherPureDeviceUbCtpUsesDirectHandler) {
   std::vector<EndpointConfig> local = {MakeUbEp("local_1", "remote_1", "device")};
   std::vector<EndpointConfig> remote = {MakeUbEp("remote_1", "local_1", "device")};

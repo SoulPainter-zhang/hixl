@@ -47,6 +47,34 @@ TEST_F(HixlOptionsUTest, ParseEmptyOptions) {
   EXPECT_FALSE(result.GlobalResourceCfg().has_value());
 }
 
+TEST_F(HixlOptionsUTest, ParseRoceHybridConfigRequiresBoolean) {
+  const std::vector<std::string> invalid_configs = {R"({"roce_config":{"enable_host_device_hybrid":"true"}})",
+                                                   R"({"roce_config":{"enable_host_device_hybrid":1}})",
+                                                   R"({"roce_config":{"enable_host_device_hybrid":null}})",
+                                                   R"({"roce_config":[]})"};
+  for (const auto &config : invalid_configs) {
+    std::map<AscendString, AscendString> options;
+    options[hixl::OPTION_GLOBAL_RESOURCE_CONFIG] = config.c_str();
+    HixlOptions result;
+    EXPECT_EQ(HixlOptions::Parse(options, result), PARAM_INVALID) << config;
+  }
+}
+
+TEST_F(HixlOptionsUTest, ParseRoceHybridConfig) {
+  GlobalResourceConfig defaults{};
+  EXPECT_FALSE(defaults.roce_config.enable_host_device_hybrid);
+  for (const bool enabled : {false, true}) {
+    std::map<AscendString, AscendString> options;
+    options[hixl::OPTION_GLOBAL_RESOURCE_CONFIG] =
+        enabled ? R"({"roce_config":{"enable_host_device_hybrid":true}})"
+                : R"({"roce_config":{"enable_host_device_hybrid":false}})";
+    HixlOptions result;
+    EXPECT_EQ(HixlOptions::Parse(options, result), SUCCESS);
+    ASSERT_TRUE(result.GlobalResourceCfg().has_value());
+    EXPECT_EQ(result.GlobalResourceCfg()->roce_config.enable_host_device_hybrid, enabled);
+  }
+}
+
 TEST_F(HixlOptionsUTest, ParseRdmaTrafficClassHixlPrefix) {
   std::map<AscendString, AscendString> options;
   options[hixl::OPTION_RDMA_TRAFFIC_CLASS] = "132";

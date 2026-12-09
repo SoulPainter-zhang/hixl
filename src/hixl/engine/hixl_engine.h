@@ -187,6 +187,7 @@ class HixlEngine : public hixl::Engine {
   std::atomic<bool> auto_connect_{false};
   std::optional<uint8_t> qos_;
   std::optional<uint32_t> max_active_channels_;
+  bool enable_host_device_hybrid_{false};
   uint32_t max_transfer_count_per_batch_{kDefaultMaxTransferCountPerBatch};
   bool max_transfer_count_per_batch_configured_{false};
   uint32_t multi_worker_num_{1U};

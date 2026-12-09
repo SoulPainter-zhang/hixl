@@ -700,6 +700,36 @@ class HixlCSClientUT : public ::testing::Test {
     ASSERT_EQ(client.Create(&desc, &config), SUCCESS);
   }
 
+  void CreateClientWithLocations(CommProtocol protocol, EndpointLocType localLoc, EndpointLocType remoteLoc) {
+    port_ = kPort;
+    srcEx_ = MakeIdEpEx(kSrcEpId, protocol);
+    dstEx_ = MakeIdEpEx(kDstEpId, protocol);
+    srcEx_.loc.locType = localLoc;
+    dstEx_.loc.locType = remoteLoc;
+    HixlClientConfig config{};
+    HixlClientDesc desc{};
+    desc.server_ip = "127.0.0.1";
+    desc.server_port = port_;
+    desc.local_endpoint = &srcEx_;
+    desc.remote_endpoint = &dstEx_;
+    ASSERT_EQ(client_.Create(&desc, &config), SUCCESS);
+  }
+
+  HixlOneSideOpParam BuildTestDeviceChunkParam(bool needNotifyWait) {
+    auto *pool = TransferPool::GetInstance(0);
+    EXPECT_NE(pool, nullptr);
+    std::vector<TransferPool::SlotHandle> slots;
+    EXPECT_EQ(pool->GetAllSlots(slots), SUCCESS);
+    EXPECT_FALSE(slots.empty());
+    DeviceCompleteHandle handle{};
+    handle.shared_slot = std::make_shared<TransferPool::SlotHandle>(slots[0]);
+    handle.dev_op_desc_buf = reinterpret_cast<void *>(0x10000U);
+    client_.device_remote_flag_addr_ = reinterpret_cast<void *>(0x20000U);
+    HixlOneSideOpParam param{};
+    EXPECT_EQ(client_.BuildDeviceChunkParam(handle, 0U, 1U, needNotifyWait, param), SUCCESS);
+    return param;
+  }
+
   void VerifyRdmaRetryConfig(bool use_env, const char *retry_cnt, const char *retry_interval, uint32_t expected_cnt,
                              uint32_t expected_interval) {
     if (use_env) {
@@ -1820,6 +1850,32 @@ TEST_F(HixlCSClientUT, ParseConfigMaxActiveChannelsInvalid) {
     EXPECT_EQ(HixlCSClientCreate(&desc, &config, &handle), HIXL_PARAM_INVALID) << "config_str=" << config_str;
     EXPECT_EQ(handle, nullptr) << "config_str=" << config_str;
   }
+}
+
+TEST_F(HixlCSClientUT, HybridDeviceRoceUsesEightByteCompletionRead) {
+  CreateClientWithLocations(COMM_PROTOCOL_ROCE, ENDPOINT_LOC_TYPE_DEVICE, ENDPOINT_LOC_TYPE_HOST);
+  const HixlOneSideOpParam param = BuildTestDeviceChunkParam(true);
+  EXPECT_EQ(param.flag_size, sizeof(uint64_t));
+  EXPECT_EQ(param.local_flag_addr, kRuntimeNotifyAddr);
+}
+
+TEST_F(HixlCSClientUT, NativeDeviceRoceKeepsPoolCompletionReadLength) {
+  CreateClientWithLocations(COMM_PROTOCOL_ROCE, ENDPOINT_LOC_TYPE_DEVICE, ENDPOINT_LOC_TYPE_DEVICE);
+  auto *pool = TransferPool::GetInstance(0);
+  ASSERT_NE(pool, nullptr);
+  std::vector<TransferPool::SlotHandle> slots;
+  ASSERT_EQ(pool->GetAllSlots(slots), SUCCESS);
+  ASSERT_FALSE(slots.empty());
+  const HixlOneSideOpParam param = BuildTestDeviceChunkParam(true);
+  EXPECT_EQ(param.flag_size, slots[0].notify_len);
+}
+
+TEST_F(HixlCSClientUT, HybridDeviceRoceDisablesCompletionReadBetweenChunks) {
+  CreateClientWithLocations(COMM_PROTOCOL_ROCE, ENDPOINT_LOC_TYPE_DEVICE, ENDPOINT_LOC_TYPE_HOST);
+  const HixlOneSideOpParam param = BuildTestDeviceChunkParam(false);
+  EXPECT_EQ(param.flag_size, 0U);
+  EXPECT_EQ(param.local_flag_addr, 0U);
+  EXPECT_EQ(param.remote_flag_addr, 0U);
 }
 
 TEST_F(HixlCSClientUT, CreateFailServerPortZero) {

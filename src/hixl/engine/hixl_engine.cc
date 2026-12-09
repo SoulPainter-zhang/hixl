@@ -77,6 +77,7 @@ Status HixlEngine::Initialize(const HixlOptions &options) {
     listen_port = global_resource_config->comm_resource_config.listen_port;
     qos_ = global_resource_config->comm_resource_config.qos;
     max_active_channels_ = global_resource_config->comm_resource_config.max_active_channels;
+    enable_host_device_hybrid_ = global_resource_config->roce_config.enable_host_device_hybrid;
     max_transfer_count_per_batch_ = global_resource_config->transfer_config.max_transfer_count_per_batch;
     max_transfer_count_per_batch_configured_ =
         global_resource_config->transfer_config.max_transfer_count_per_batch_configured;
@@ -87,6 +88,7 @@ Status HixlEngine::Initialize(const HixlOptions &options) {
     listen_port.reset();
     qos_.reset();
     max_active_channels_.reset();
+    enable_host_device_hybrid_ = false;
     max_transfer_count_per_batch_ = kDefaultMaxTransferCountPerBatch;
     max_transfer_count_per_batch_configured_ = false;
     multi_worker_num_ = 1U;
@@ -391,6 +393,7 @@ void HixlEngine::BuildClientConfig(const AscendString &remote_engine, ClientConf
   config.max_active_channels = max_active_channels_;
   config.max_transfer_count_per_batch = max_transfer_count_per_batch_;
   config.max_transfer_count_per_batch_configured = max_transfer_count_per_batch_configured_;
+  config.enable_host_device_hybrid = enable_host_device_hybrid_;
   config.is_lazy = is_lazy;
   config.multi_worker_num = multi_worker_num_;
   config.multi_channel_split_batch_size = multi_channel_split_batch_size_;

@@ -51,11 +51,16 @@ struct TransferConfig {
   bool max_transfer_count_per_batch_configured{false};
 };
 
+struct RoceConfig {
+  bool enable_host_device_hybrid{false};
+};
+
 struct GlobalResourceConfig {
   FabricMemoryConfig fabric_memory;
   ConnectPoolConfig connect_pool;
   CommResourceConfigDesc comm_resource_config;
   TransferConfig transfer_config;
+  RoceConfig roce_config;
   std::optional<std::string> local_comm_res_path;  // local_comm_res JSON file path
   std::optional<std::string> topo_file_path;       // hardware topo JSON path for auto-gen
 };

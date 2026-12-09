@@ -54,7 +54,8 @@ class EndpointMatcher {
   // ---------- Primary matching API ----------
   static Status MatchEndpoints(const std::vector<EndpointConfig> &local, const std::vector<EndpointConfig> &remote,
                                std::vector<HandlerCreateArgs::EndpointPair> &matched_pairs,
-                               HandlerCreateArgs::HandlerType &handler_type);
+                               HandlerCreateArgs::HandlerType &handler_type,
+                               bool enable_host_device_hybrid = false);
 
   // ---------- Type utility functions ----------
   static CommType ParseCommType(const std::string &local, const std::string &remote);
@@ -89,7 +90,7 @@ class EndpointMatcher {
 
   static Status TryMatchByPriority(const std::vector<EndpointConfig> &local, const std::vector<EndpointConfig> &remote,
                                    bool cross_instance, std::vector<HandlerCreateArgs::EndpointPair> &pairs,
-                                   HandlerCreateArgs::HandlerType &handler_type);
+                                   HandlerCreateArgs::HandlerType &handler_type, bool enable_host_device_hybrid);
 
   static void LogMatchedEndpoints(const std::vector<HandlerCreateArgs::EndpointPair> &pairs,
                                   HandlerCreateArgs::HandlerType handler_type);

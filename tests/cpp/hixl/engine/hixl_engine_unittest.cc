@@ -447,6 +447,18 @@ TEST_F(HixlEngineTest, InitializeRestoresCallerCurrentContext) {
   engine.Finalize();
 }
 
+TEST_F(HixlEngineTest, BuildClientConfigPropagatesRoceHybridOptIn) {
+  std::map<AscendString, AscendString> options = options1;
+  options[hixl::OPTION_GLOBAL_RESOURCE_CONFIG] = R"({"roce_config":{"enable_host_device_hybrid":true}})";
+  HixlEngine engine("127.0.0.1");
+  CreateAndInitEngine(engine, options);
+
+  ClientConfig config{};
+  engine.BuildClientConfig(AscendString("127.0.0.1:26300"), config, kTimeOut, false);
+  EXPECT_TRUE(config.enable_host_device_hybrid);
+  engine.Finalize();
+}
+
 TEST_F(HixlEngineTest, InitializeSetsClientQosFromGlobalResourceConfig) {
   std::map<AscendString, AscendString> options = options1;
   options[hixl::OPTION_GLOBAL_RESOURCE_CONFIG] = R"({"comm_resource_config.qos": 7})";
@@ -1800,6 +1812,15 @@ TEST(ClientManagerTest, DeregisterMemStopsOnFailure) {
   EXPECT_EQ(raw_a->deregistered_handles.size(), 1U);
   EXPECT_EQ(raw_b->deregistered_handles.size(), 0U);
   EXPECT_EQ(manager.Finalize(), SUCCESS);
+}
+
+TEST(HixlClientDeregisterTest, ClientStoresRoceHybridOptIn) {
+  ClientConfig config{};
+  HixlClient default_client("127.0.0.1", 26300, config);
+  EXPECT_FALSE(default_client.enable_host_device_hybrid_);
+  config.enable_host_device_hybrid = true;
+  HixlClient hybrid_client("127.0.0.1", 26300, config);
+  EXPECT_TRUE(hybrid_client.enable_host_device_hybrid_);
 }
 
 TEST(HixlClientDeregisterTest, DeregisterMemWithoutHandlerSucceeds) {

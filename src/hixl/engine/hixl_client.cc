@@ -68,7 +68,8 @@ Status HixlClient::Initialize(const std::vector<EndpointConfig> &local_endpoint_
   std::vector<HandlerCreateArgs::EndpointPair> matched_pairs;
   HandlerCreateArgs::HandlerType handler_type;
   HIXL_CHK_STATUS_RET(
-      EndpointMatcher::MatchEndpoints(local_endpoint_list, remote_endpoint_list, matched_pairs, handler_type),
+      EndpointMatcher::MatchEndpoints(local_endpoint_list, remote_endpoint_list, matched_pairs, handler_type,
+                                      enable_host_device_hybrid_),
       "EndpointMatcher::MatchEndpoints failed");
   link_pairs_ = matched_pairs;
   HIXL_EVENT("[HixlClient] link selected, local_engine:%s, remote_engine:%s, handler:%s, pair_count:%zu",

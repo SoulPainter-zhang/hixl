@@ -800,7 +800,11 @@ Status HixlCSClient::BuildDeviceChunkParam(DeviceCompleteHandle &handle, uint32_
     HIXL_CHK_STATUS_RET(PrepareDeviceRemoteFlagAndKernel(remote_flag), "PrepareDeviceRemoteFlagAndKernel failed");
     param.remote_flag_addr = PtrToValue(remote_flag);
     param.local_flag_addr = handle.shared_slot->notify_addr;
-    param.flag_size = handle.shared_slot->notify_len;
+    const auto &local_ep = local_endpoint_->GetEndpoint();
+    const bool hybrid_roce = local_ep.protocol == COMM_PROTOCOL_ROCE &&
+                             remote_endpoint_.protocol == COMM_PROTOCOL_ROCE &&
+                             local_ep.loc.locType != remote_endpoint_.loc.locType;
+    param.flag_size = hybrid_roce ? kFlagSizeBytes : handle.shared_slot->notify_len;
     param.notify_id = handle.shared_slot->notify_id;
   } else {
     param.remote_flag_addr = 0;

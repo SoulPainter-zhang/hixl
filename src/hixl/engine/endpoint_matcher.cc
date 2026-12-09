@@ -75,6 +75,29 @@ constexpr MatchRule kSameInstanceUbCtpDeviceOnlyRule = {
     CommType::COMM_TYPE_UB_D2D, "same-instance device-only ub ctp"};
 }  // namespace
 
+Status TryMatchRoceHybrid(const std::vector<EndpointConfig> &local, const std::vector<EndpointConfig> &remote,
+                          std::vector<HandlerCreateArgs::EndpointPair> &pairs) {
+  const auto is_host_roce = [](const EndpointConfig &endpoint) {
+    return endpoint.protocol == kProtocolRoce && endpoint.placement == kPlacementHost;
+  };
+  const auto is_device_roce = [](const EndpointConfig &endpoint) {
+    return endpoint.protocol == kProtocolRoce && endpoint.placement == kPlacementDevice;
+  };
+  auto local_host = std::find_if(local.begin(), local.end(), is_host_roce);
+  auto remote_device = std::find_if(remote.begin(), remote.end(), is_device_roce);
+  if (local_host != local.end() && remote_device != remote.end()) {
+    pairs.push_back({*local_host, *remote_device, CommType::COMM_TYPE_ROCE});
+    return SUCCESS;
+  }
+  auto local_device = std::find_if(local.begin(), local.end(), is_device_roce);
+  auto remote_host = std::find_if(remote.begin(), remote.end(), is_host_roce);
+  if (local_device != local.end() && remote_host != remote.end()) {
+    pairs.push_back({*local_device, *remote_host, CommType::COMM_TYPE_ROCE});
+    return SUCCESS;
+  }
+  return FAILED;
+}
+
 CommType EndpointMatcher::ParseCommType(const std::string &local, const std::string &remote) {
   if (local == kPlacementDevice && remote == kPlacementDevice) {
     return CommType::COMM_TYPE_UB_D2D;
@@ -242,7 +265,8 @@ Status EndpointMatcher::TryMatchUbCtpD2DOnlyByGroup(const std::vector<EndpointCo
 Status EndpointMatcher::TryMatchByPriority(const std::vector<EndpointConfig> &local,
                                            const std::vector<EndpointConfig> &remote, bool cross_instance,
                                            std::vector<HandlerCreateArgs::EndpointPair> &pairs,
-                                           HandlerCreateArgs::HandlerType &handler_type) {
+                                           HandlerCreateArgs::HandlerType &handler_type,
+                                           bool enable_host_device_hybrid) {
   auto try_match_rule = [&local, &remote, &pairs, &handler_type](const MatchRule &rule) -> Status {
     Status status = FAILED;
     switch (rule.rule_type) {
@@ -286,6 +310,12 @@ Status EndpointMatcher::TryMatchByPriority(const std::vector<EndpointConfig> &lo
       return SUCCESS;
     }
   }
+  if (enable_host_device_hybrid && TryMatchRoceHybrid(local, remote, pairs) == SUCCESS) {
+    handler_type = HandlerCreateArgs::HandlerType::DIRECT;
+    HIXL_EVENT("EndpointMatcher selected opt-in host/device RoCE hybrid link");
+    LogMatchedEndpoints(pairs, handler_type);
+    return SUCCESS;
+  }
   LogEndpointMatchFailure(local, remote, cross_instance);
   HIXL_LOGE(PARAM_INVALID, "Failed to find matched endpoints");
   return PARAM_INVALID;
@@ -304,11 +334,12 @@ void EndpointMatcher::LogMatchedEndpoints(const std::vector<HandlerCreateArgs::E
 Status EndpointMatcher::MatchEndpoints(const std::vector<EndpointConfig> &local,
                                        const std::vector<EndpointConfig> &remote,
                                        std::vector<HandlerCreateArgs::EndpointPair> &matched_pairs,
-                                       HandlerCreateArgs::HandlerType &handler_type) {
+                                       HandlerCreateArgs::HandlerType &handler_type,
+                                       bool enable_host_device_hybrid) {
   const bool cross_instance = IsCrossInstance(local, remote);
   HIXL_EVENT("EndpointMatcher select start, cross_instance:%d, local_net_instance:%s, remote_net_instance:%s",
              static_cast<int32_t>(cross_instance), local[0].net_instance_id.c_str(), remote[0].net_instance_id.c_str());
-  return TryMatchByPriority(local, remote, cross_instance, matched_pairs, handler_type);
+  return TryMatchByPriority(local, remote, cross_instance, matched_pairs, handler_type, enable_host_device_hybrid);
 }
 
 }  // namespace hixl
