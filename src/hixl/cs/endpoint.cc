@@ -79,6 +79,17 @@ Status BuildChannelName(const EndpointDesc &endpoint, const ChannelDesc &channel
   return SUCCESS;
 }
 
+bool IsHybridRocePair(const EndpointDesc &endpoint, const ChannelDesc &channel_desc) {
+  const bool is_device_server = channel_desc.channel_type == ChannelType::kServer &&
+                                endpoint.loc.locType == ENDPOINT_LOC_TYPE_DEVICE &&
+                                channel_desc.remote_endpoint.loc.locType == ENDPOINT_LOC_TYPE_HOST;
+  const bool is_host_client = channel_desc.channel_type == ChannelType::kClient &&
+                              endpoint.loc.locType == ENDPOINT_LOC_TYPE_HOST &&
+                              channel_desc.remote_endpoint.loc.locType == ENDPOINT_LOC_TYPE_DEVICE;
+  return (is_device_server || is_host_client) && endpoint.protocol == COMM_PROTOCOL_ROCE &&
+         channel_desc.remote_endpoint.protocol == COMM_PROTOCOL_ROCE;
+}
+
 Status InitChannelDesc(const EndpointDesc &endpoint, const ChannelDesc &channel_desc, uint32_t port,
                        HcommChannelDesc &ch_desc, std::string &channel_name) {
   HIXL_CHK_HCCL_RET(static_cast<HcclResult>(HcommChannelDescInit(&ch_desc, 1)));
@@ -98,10 +109,7 @@ Status InitChannelDesc(const EndpointDesc &endpoint, const ChannelDesc &channel_
   }
   InitQueueDepth(endpoint, channel_desc, ch_desc);
   ch_desc.port = port;
-  if (port == 0U && channel_desc.channel_type == ChannelType::kServer &&
-      endpoint.loc.locType == ENDPOINT_LOC_TYPE_DEVICE &&
-      channel_desc.remote_endpoint.loc.locType == ENDPOINT_LOC_TYPE_HOST && endpoint.protocol == COMM_PROTOCOL_ROCE &&
-      channel_desc.remote_endpoint.protocol == COMM_PROTOCOL_ROCE) {
+  if (port == 0U && IsHybridRocePair(endpoint, channel_desc)) {
     ch_desc.port = kHybridRoceDefaultPort;
   }
   if (channel_desc.qos != kQosUnset) {

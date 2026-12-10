@@ -318,6 +318,47 @@ TEST(EndpointStoreUt, HybridRoceServerKeepsExplicitPort) {
   EXPECT_EQ(endpoint.Finalize(), SUCCESS);
 }
 
+TEST(EndpointStoreUt, HybridRoceClientUsesDeviceDefaultPort) {
+  EndpointDesc local = MakeRoceIpv4Endpoint("192.0.2.1");
+  EndpointDesc remote = MakeRoceIpv4Endpoint("192.0.2.2");
+  remote.loc.locType = ENDPOINT_LOC_TYPE_DEVICE;
+  Endpoint endpoint(local, remote);
+  ASSERT_EQ(endpoint.Initialize(), SUCCESS);
+  ChannelDesc channel_desc{};
+  channel_desc.remote_endpoint = remote;
+  channel_desc.channel_type = ChannelType::kClient;
+  channel_desc.channel_index = 9U;
+  ChannelHandle channel_handle = 0U;
+  ASSERT_EQ(endpoint.CreateChannel(channel_desc, channel_handle, 1000U), SUCCESS);
+  HcommChannelDesc actual{};
+  ASSERT_TRUE(GetLastChannelCreateDesc(&actual));
+  EXPECT_EQ(actual.port, 60001U);
+  ASSERT_NE(actual.channelName, nullptr);
+  EXPECT_NE(std::string(actual.channelName).find("_60001_9"), std::string::npos);
+  EXPECT_EQ(endpoint.Finalize(), SUCCESS);
+}
+
+TEST(EndpointStoreUt, HybridRoceClientKeepsExplicitPort) {
+  EndpointDesc local = MakeRoceIpv4Endpoint("192.0.2.1");
+  EndpointDesc remote = MakeRoceIpv4Endpoint("192.0.2.2");
+  remote.loc.locType = ENDPOINT_LOC_TYPE_DEVICE;
+  Endpoint endpoint(local, remote);
+  ASSERT_EQ(endpoint.Initialize(), SUCCESS);
+  endpoint.SetPort(16001U);
+  ChannelDesc channel_desc{};
+  channel_desc.remote_endpoint = remote;
+  channel_desc.channel_type = ChannelType::kClient;
+  channel_desc.channel_index = 9U;
+  ChannelHandle channel_handle = 0U;
+  ASSERT_EQ(endpoint.CreateChannel(channel_desc, channel_handle, 1000U), SUCCESS);
+  HcommChannelDesc actual{};
+  ASSERT_TRUE(GetLastChannelCreateDesc(&actual));
+  EXPECT_EQ(actual.port, 16001U);
+  ASSERT_NE(actual.channelName, nullptr);
+  EXPECT_NE(std::string(actual.channelName).find("_16001_9"), std::string::npos);
+  EXPECT_EQ(endpoint.Finalize(), SUCCESS);
+}
+
 TEST(EndpointStoreUt, NativeDeviceRoceServerKeepsDefaultPort) {
   EndpointDesc local = MakeRoceIpv4Endpoint("192.0.2.1");
   EndpointDesc remote = MakeRoceIpv4Endpoint("192.0.2.2");
