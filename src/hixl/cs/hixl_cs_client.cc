@@ -313,6 +313,64 @@ Status HixlCSClient::InitDeviceResource(const EndpointDesc &ep) {
   return SUCCESS;
 }
 
+void HixlCSClient::ReleaseHybridTransFlag() {
+  if (device_trans_flag_handle_ != nullptr) {
+    if (local_endpoint_ != nullptr) {
+      const Status ret = local_endpoint_->DeregisterMem(device_trans_flag_handle_);
+      if (ret != SUCCESS) {
+        HIXL_LOGW("[HixlClient] DeregisterMem for hybrid flag failed, ret=%u, handle=%p",
+                  static_cast<uint32_t>(ret), device_trans_flag_handle_);
+      }
+    }
+    device_trans_flag_handle_ = nullptr;
+    const Status ret = mem_store_.UnrecordMemory(false, device_trans_flag_);
+    if (ret != SUCCESS) {
+      HIXL_LOGW("[HixlClient] UnrecordMemory for hybrid flag failed, ret=%u, addr=%p",
+                static_cast<uint32_t>(ret), device_trans_flag_);
+    }
+  }
+  if (device_trans_flag_ != nullptr) {
+    const aclError ret = aclrtFree(device_trans_flag_);
+    if (ret != ACL_SUCCESS) {
+      HIXL_LOGW("[HixlClient] aclrtFree for hybrid flag failed, ret=%d, addr=%p", ret, device_trans_flag_);
+    }
+    device_trans_flag_ = nullptr;
+  }
+}
+
+Status HixlCSClient::InitHybridTransFlag() {
+  auto ctx_guard = GetContextGuard();
+  (void)ctx_guard;
+  const aclError malloc_ret = aclrtMalloc(&device_trans_flag_, kFlagSizeBytes, ACL_MEM_MALLOC_HUGE_ONLY);
+  if (malloc_ret != ACL_SUCCESS || device_trans_flag_ == nullptr) {
+    HIXL_LOGE(FAILED, "[HixlClient] aclrtMalloc for hybrid flag failed, ret=%d, size=%u bytes", malloc_ret,
+              kFlagSizeBytes);
+    ReleaseHybridTransFlag();
+    return FAILED;
+  }
+  const uint64_t value = kFlagDoneValue;
+  const aclError memcpy_ret = aclrtMemcpy(device_trans_flag_, kFlagSizeBytes, &value, kFlagSizeBytes,
+                                          ACL_MEMCPY_HOST_TO_DEVICE);
+  if (memcpy_ret != ACL_SUCCESS) {
+    HIXL_LOGE(FAILED, "[HixlClient] aclrtMemcpy for hybrid flag failed, ret=%d, size=%u bytes", memcpy_ret,
+              kFlagSizeBytes);
+    ReleaseHybridTransFlag();
+    return FAILED;
+  }
+  CommMem mem{};
+  mem.type = COMM_MEM_TYPE_DEVICE;
+  mem.addr = device_trans_flag_;
+  mem.size = kFlagSizeBytes;
+  const Status ret = RegMemLocked(kTransFlagNameDevice, &mem, &device_trans_flag_handle_);
+  if (ret != SUCCESS) {
+    HIXL_LOGE(ret, "[HixlClient] RegisterMem for hybrid flag failed, ret=%u, addr=%p", static_cast<uint32_t>(ret),
+              device_trans_flag_);
+    ReleaseHybridTransFlag();
+    return ret;
+  }
+  return SUCCESS;
+}
+
 Status HixlCSClient::InitNotifyResources(const EndpointDesc &ep) {
   if (!IsDeviceEndpoint(ep)) {
     return SUCCESS;
@@ -331,6 +389,11 @@ Status HixlCSClient::InitNotifyResources(const EndpointDesc &ep) {
   if (ep.protocol != COMM_PROTOCOL_ROCE && ep.protocol != COMM_PROTOCOL_HCCS) {
     HIXL_CHK_STATUS_RET(RegisterNotifyMemForAllSlots(all_slots),
                         "[HixlClient] RegisterNotifyMemForAllSlots failed. devId=%d", device_id_);
+  }
+  const bool hybrid_roce = ep.protocol == COMM_PROTOCOL_ROCE && remote_endpoint_.protocol == COMM_PROTOCOL_ROCE &&
+                           remote_endpoint_.loc.locType == ENDPOINT_LOC_TYPE_HOST;
+  if (hybrid_roce) {
+    HIXL_CHK_STATUS_RET(InitHybridTransFlag(), "[HixlClient] InitHybridTransFlag failed. devId=%d", device_id_);
   }
   return SUCCESS;
 }
@@ -1493,6 +1556,7 @@ void HixlCSClient::AbortAllPendingDeviceHandles() {
 }
 
 void HixlCSClient::ReleaseDeviceResources() {
+  ReleaseHybridTransFlag();
   for (size_t i = 0U; i < notify_mem_handles_.size(); ++i) {
     if (notify_mem_handles_[i] != nullptr) {
       if (local_endpoint_ != nullptr) {

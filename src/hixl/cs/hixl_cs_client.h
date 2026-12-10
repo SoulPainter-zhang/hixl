@@ -95,6 +95,8 @@ class HixlCSClient {
   Status InitBaseClient(const HixlClientDesc *client_desc);
   Status InitDeviceResource(const EndpointDesc &ep);
   Status InitNotifyResources(const EndpointDesc &ep);
+  Status InitHybridTransFlag();
+  void ReleaseHybridTransFlag();
   Status ExchangeEndpointAndCreateChannel(uint32_t timeout_ms);
   Status GetRemoteMemImpl(uint32_t timeout_ms, CommMem **remote_mem_list, char ***mem_tag_list, uint32_t *list_num);
   Status InitRdmaRetryConfig();
@@ -183,6 +185,8 @@ class HixlCSClient {
   void *device_remote_flag_addr_{nullptr};
   uint64_t device_remote_flag_size_{0ULL};
   std::vector<MemHandle> notify_mem_handles_{};
+  void *device_trans_flag_{nullptr};
+  MemHandle device_trans_flag_handle_{nullptr};
   std::unordered_set<DeviceCompleteHandle *> pending_device_handles_{};
   // Active slot shared by concurrent transfers - reference counted
   std::shared_ptr<TransferPool::SlotHandle> active_slot_;

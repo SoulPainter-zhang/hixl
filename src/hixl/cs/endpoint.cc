@@ -23,6 +23,7 @@
 namespace hixl {
 namespace {
 constexpr uint32_t kRoceQueueNum = 1U;  // ROCE QP数量默认值
+constexpr uint32_t kHybridRoceDefaultPort = 60001U;
 
 bool IsUrmaProtocol(CommProtocol protocol) {
   return protocol == COMM_PROTOCOL_UBC_CTP || protocol == COMM_PROTOCOL_UBOE || protocol == COMM_PROTOCOL_UBG;
@@ -97,13 +98,19 @@ Status InitChannelDesc(const EndpointDesc &endpoint, const ChannelDesc &channel_
   }
   InitQueueDepth(endpoint, channel_desc, ch_desc);
   ch_desc.port = port;
+  if (port == 0U && channel_desc.channel_type == ChannelType::kServer &&
+      endpoint.loc.locType == ENDPOINT_LOC_TYPE_DEVICE &&
+      channel_desc.remote_endpoint.loc.locType == ENDPOINT_LOC_TYPE_HOST && endpoint.protocol == COMM_PROTOCOL_ROCE &&
+      channel_desc.remote_endpoint.protocol == COMM_PROTOCOL_ROCE) {
+    ch_desc.port = kHybridRoceDefaultPort;
+  }
   if (channel_desc.qos != kQosUnset) {
     ch_desc.qos = static_cast<uint32_t>(channel_desc.qos);
     HIXL_LOGI("[channel] attributes set, qos=%u", ch_desc.qos);
   } else {
     HIXL_LOGI("[channel] attributes set, qos unset");
   }
-  HIXL_CHK_STATUS_RET(BuildChannelName(endpoint, channel_desc, port, channel_name));
+  HIXL_CHK_STATUS_RET(BuildChannelName(endpoint, channel_desc, ch_desc.port, channel_name));
   ch_desc.channelName = channel_name.c_str();
   HIXL_LOGI("[channel] channelName=%s", ch_desc.channelName);
   return SUCCESS;

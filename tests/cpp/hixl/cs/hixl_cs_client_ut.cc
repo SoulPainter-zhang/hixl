@@ -624,6 +624,7 @@ class HixlCSClientUT : public ::testing::Test {
     ClearRdmaRetryEnv();
     SetChannelGetStatusPendingCount(0U);
     ResetChannelCreateRecord();
+    ResetMemRegRecord();
     SetChannelGetStatusFailValue(-1);
     ResetChannelDescRecord();
     // TransferPool initialization loads device kernels, so MmpaStub must be ready before Create.
@@ -637,6 +638,7 @@ class HixlCSClientUT : public ::testing::Test {
     ClearRdmaRetryEnv();
     SetChannelGetStatusPendingCount(0U);
     ResetChannelCreateRecord();
+    ResetMemRegRecord();
     SetChannelGetStatusFailValue(-1);
     ResetChannelDescRecord();
     hixl_test::ResetSysApiHooks();
@@ -1850,6 +1852,31 @@ TEST_F(HixlCSClientUT, ParseConfigMaxActiveChannelsInvalid) {
     EXPECT_EQ(HixlCSClientCreate(&desc, &config, &handle), HIXL_PARAM_INVALID) << "config_str=" << config_str;
     EXPECT_EQ(handle, nullptr) << "config_str=" << config_str;
   }
+}
+
+TEST_F(HixlCSClientUT, HybridDeviceRoceRegistersLocalCompletionFlag) {
+  CreateClientWithLocations(COMM_PROTOCOL_ROCE, ENDPOINT_LOC_TYPE_DEVICE, ENDPOINT_LOC_TYPE_HOST);
+  ASSERT_NE(client_.device_trans_flag_, nullptr);
+  ASSERT_NE(client_.device_trans_flag_handle_, nullptr);
+  uint64_t value = 0U;
+  ASSERT_EQ(aclrtMemcpy(&value, sizeof(value), client_.device_trans_flag_, sizeof(value),
+                        ACL_MEMCPY_DEVICE_TO_HOST),
+            ACL_SUCCESS);
+  EXPECT_EQ(value, 1ULL);
+  ASSERT_GT(GetMemRegRecordCount(), 0U);
+  EXPECT_EQ(GetMemRegRecordType(GetMemRegRecordCount() - 1U), COMM_MEM_TYPE_DEVICE);
+  const uint32_t unreg_count = GetMemUnregCallCount();
+  ASSERT_EQ(client_.Destroy(), SUCCESS);
+  EXPECT_EQ(GetMemUnregCallCount(), unreg_count + 1U);
+  EXPECT_EQ(client_.device_trans_flag_, nullptr);
+  EXPECT_EQ(client_.device_trans_flag_handle_, nullptr);
+}
+
+TEST_F(HixlCSClientUT, NativeDeviceRoceDoesNotRegisterHybridCompletionFlag) {
+  CreateClientWithLocations(COMM_PROTOCOL_ROCE, ENDPOINT_LOC_TYPE_DEVICE, ENDPOINT_LOC_TYPE_DEVICE);
+  EXPECT_EQ(client_.device_trans_flag_, nullptr);
+  EXPECT_EQ(client_.device_trans_flag_handle_, nullptr);
+  EXPECT_EQ(GetMemRegCallCount(), 0U);
 }
 
 TEST_F(HixlCSClientUT, HybridDeviceRoceUsesEightByteCompletionRead) {
