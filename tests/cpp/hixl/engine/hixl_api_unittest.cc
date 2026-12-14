@@ -107,6 +107,13 @@ class HccnToolPathGuard {
   std::string temp_dir_template_;
   std::string temp_dir_;
 };
+class MockHccnConfWithLinkUp : public MockMmpaForHcclApi {
+ public:
+  INT32 Access(const CHAR *path_name) override {
+    (void)path_name;
+    return 1;
+  }
+};
 }  // namespace
 
 class HixlUTest : public ::testing::Test {
@@ -212,14 +219,16 @@ class HccnToolTest : public HccnConfMissingTest {
   HccnToolPathGuard path_guard_{"hccn_tool"};
 };
 
+class HccnConfTest : public ::testing::Test {
+ protected:
   void SetUp() override {
+    MockHccnConfWithLinkUp::Install();
     ASSERT_TRUE(path_guard_.UseFakeHccnTool("ipaddr:1.1.1.0"));
-    llm::MockMmpaForHcclApi::Install();
     llm::AutoCommResRuntimeMock::Install();
   }
 
   void TearDown() override {
-    llm::MockMmpaForHcclApi::Reset();
+    MockHccnConfWithLinkUp::Reset();
     llm::AutoCommResRuntimeMock::Reset();
   }
 

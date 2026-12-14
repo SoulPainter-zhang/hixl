@@ -11,8 +11,10 @@
 #include <arpa/inet.h>
 #include <gtest/gtest.h>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <thread>
 #include <vector>
 #include "endpoint.h"
 #include "endpoint_store.h"
@@ -378,6 +380,51 @@ TEST(EndpointStoreUt, NativeDeviceRoceServerKeepsDefaultPort) {
   ASSERT_NE(actual.channelName, nullptr);
   EXPECT_NE(std::string(actual.channelName).find("_0_9"), std::string::npos);
   EXPECT_EQ(endpoint.Finalize(), SUCCESS);
+}
+
+TEST(EndpointStoreUt, ChannelNameSnapshotsRemainValidDuringConcurrentCreate) {
+  ResetChannelCreateRecord();
+  const std::vector<std::string> names = {"short", std::string(128, 'x'), "hybrid-port", std::string(257, 'y')};
+  std::atomic<bool> start{false};
+  std::atomic<bool> done{false};
+  auto writer = [&]() {
+    while (!start.load(std::memory_order_acquire)) {
+      std::this_thread::yield();
+    }
+    for (size_t i = 0; i < 2000; ++i) {
+      HcommChannelDesc desc{};
+      HcommChannelDescInit(&desc, 1U);
+      desc.remoteEndpoint.protocol = COMM_PROTOCOL_ROCE;
+      desc.channelName = names[i % names.size()].c_str();
+      ChannelHandle handle = 0U;
+      EXPECT_EQ(HcommChannelCreate(nullptr, COMM_ENGINE_CPU, &desc, 1U, &handle), HCCL_SUCCESS);
+    }
+  };
+  auto reader = [&]() {
+    while (!start.load(std::memory_order_acquire)) {
+      std::this_thread::yield();
+    }
+    while (!done.load(std::memory_order_acquire)) {
+      HcommChannelDesc actual{};
+      if (GetLastChannelCreateDesc(&actual)) {
+        ASSERT_NE(actual.channelName, nullptr);
+        const std::string snapshot(actual.channelName);
+        std::this_thread::yield();
+        EXPECT_EQ(snapshot, std::string(actual.channelName));
+      }
+    }
+  };
+  std::thread first_reader(reader);
+  std::thread second_reader(reader);
+  std::thread first_writer(writer);
+  std::thread second_writer(writer);
+  start.store(true, std::memory_order_release);
+  first_writer.join();
+  second_writer.join();
+  done.store(true, std::memory_order_release);
+  first_reader.join();
+  second_reader.join();
+  ResetChannelCreateRecord();
 }
 
 TEST(EndpointStoreUt, FinalizePropagatesEndpointDestroyFailure) {
