@@ -212,9 +212,8 @@ class HccnToolTest : public HccnConfMissingTest {
   HccnToolPathGuard path_guard_{"hccn_tool"};
 };
 
-class HccnConfTest : public ::testing::Test {
- protected:
   void SetUp() override {
+    ASSERT_TRUE(path_guard_.UseFakeHccnTool("ipaddr:1.1.1.0"));
     llm::MockMmpaForHcclApi::Install();
     llm::AutoCommResRuntimeMock::Install();
   }
@@ -223,6 +222,9 @@ class HccnConfTest : public ::testing::Test {
     llm::MockMmpaForHcclApi::Reset();
     llm::AutoCommResRuntimeMock::Reset();
   }
+
+ private:
+  HccnToolPathGuard path_guard_{"hccn_conf"};
 };
 
 class HccnGetOutputTest : public HccnConfMissingTest {
