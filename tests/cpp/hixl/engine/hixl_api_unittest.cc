@@ -109,6 +109,10 @@ class HccnToolPathGuard {
 };
 class MockHccnConfWithLinkUp : public MockMmpaForHcclApi {
  public:
+  static void Install() {
+    hixl_test::InstallSysApiHooks(std::make_shared<MockHccnConfWithLinkUp>());
+  }
+
   INT32 Access(const CHAR *path_name) override {
     (void)path_name;
     return 1;
