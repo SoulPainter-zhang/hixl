@@ -16,6 +16,7 @@
 #include <cstring>
 #include <thread>
 #include <vector>
+#include "hcomm/hcomm_channel.h"
 #include "endpoint.h"
 #include "endpoint_store.h"
 #include "common/hixl_log.h"

@@ -109,8 +109,14 @@ class HccnToolPathGuard {
 };
 class MockHccnConfWithLinkUp : public MockMmpaForHcclApi {
  public:
-  static void Install() {
+  static bool Install() {
+    llm::WriteHccnConfFile();
+    const std::ifstream file(HccnConfTestPath());
+    if (!file.is_open()) {
+      return false;
+    }
     hixl_test::InstallSysApiHooks(std::make_shared<MockHccnConfWithLinkUp>());
+    return true;
   }
 
   INT32 Access(const CHAR *path_name) override {
@@ -226,7 +232,7 @@ class HccnToolTest : public HccnConfMissingTest {
 class HccnConfTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    MockHccnConfWithLinkUp::Install();
+    ASSERT_TRUE(MockHccnConfWithLinkUp::Install());
     ASSERT_TRUE(path_guard_.UseFakeHccnTool("ipaddr:1.1.1.0"));
     llm::AutoCommResRuntimeMock::Install();
   }
