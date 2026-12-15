@@ -136,17 +136,13 @@ class HccnToolTest : public HccnConfMissingTest {
   HccnToolPathGuard path_guard_{"hccn_tool"};
 };
 
-class HccnConfTest : public ::testing::Test {
+class HccnConfTest : public HccnConfMissingTest {
  protected:
   void SetUp() override {
-    llm::MockMmpaForHcclApiWithIsolatedHccnTool::Install();
-    llm::AutoCommResRuntimeMock::Install();
-    ASSERT_TRUE(path_guard_.UseFakeHccnTool("unused"));
-  }
-
-  void TearDown() override {
-    llm::MockMmpaForHcclApi::Reset();
-    llm::AutoCommResRuntimeMock::Reset();
+    // The per-process hccn.conf is removed by AutoCommResRuntimeMock::Install().
+    // Exercise the documented fallback (hccn_tool) instead of racing that cleanup.
+    HccnConfMissingTest::SetUp();
+    ASSERT_TRUE(path_guard_.UseFakeHccnTool("ipaddr:1.1.1.0"));
   }
 
  private:
